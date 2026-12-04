@@ -16,7 +16,7 @@ def connect(email=None, password=None, mode="DEMO"):
     try:
         from iqoptionapi.stable import IQ_Option_API
     except Exception as e:
-        _status.update(connected=False,error=f"iqoptionapi no instalado: {redact(e)}"); return status()
+        _status.update(connected=False,error="FALTA LA LIBRERIA iqoptionapi. Instala: pip install iqoptionapi  y reinicia el servidor (python3 -m app.server). Detalle: "+redact(e)); return status()
     with _lock:
         try:
             api=IQ_Option_API(email,password); ok,reason=api.connect(email,password)

@@ -34,8 +34,8 @@ table{width:100%;border-collapse:collapse}td,th{padding:5px;border-bottom:1px so
 <div class="grid"><div class="panel"><h2>CONFIGURACIÓN IQ OPTION (DEMO)</h2>
 <input id="email" placeholder="Email IQ Option"><input id="pass" type="password" placeholder="Password (oculto)">
 <select id="mode"><option>DEMO</option><option>REAL</option></select>
-<button onclick="post('/api/iq/connect',{email:email.value,password:pass.value,mode:mode.value})">CONECTAR IQ OPTION</button>
-<button onclick="post('/api/iq/test',{})">PROBAR CONEXIÓN</button><div id="iqout" class="small"></div></div>
+<button id="btnConn" onclick="connectIQ()">CONECTAR IQ OPTION</button>
+<button onclick="testIQ()">PROBAR CONEXIÓN</button><div id="iqout" class="small" style="margin-top:6px">Sin intentar conexión.</div></div>
 
 <div class="panel"><h2>CONFIGURACIÓN DE INTELIGENCIA ARTIFICIAL</h2>
 <input id="url" placeholder="API URL (Deploy)"><input id="key" type="password" placeholder="API KEY (oculta)">
@@ -44,6 +44,9 @@ table{width:100%;border-collapse:collapse}td,th{padding:5px;border-bottom:1px so
 <div id="aiout" class="small"></div></div></div>
 <script>
 async function post(p,b){let r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()}
+function iqMsg(r){iqout.textContent=r&&r.connected?('✓ CONECTADO ('+(r.mode||'')+') Balance: '+(r.balance??'—')):('✗ ERROR: '+((r&&r.error)||'sin respuesta del servidor. ¿Está corriendo python3 -m app.server?'))}
+async function connectIQ(){btnConn.disabled=true;iqout.textContent='Conectando con IQ Option… (puede tardar 5-15s, no cierres la página)';try{iqMsg(await post('/api/iq/connect',{email:email.value.trim(),password:pass.value,mode:mode.value}))}catch(e){iqout.textContent='✗ ERROR de red: '+e+' — el servidor en 127.0.0.1:8000 no responde.'}btnConn.disabled=false;tick()}
+async function testIQ(){iqout.textContent='Probando conexión…';try{iqMsg(await post('/api/iq/test',{}))}catch(e){iqout.textContent='✗ ERROR de red: '+e}}
 async function saveAI(){let r=await post('/api/config',{ai:{api_url:url.value,api_key:key.value,model:model.value,enabled:enabled.checked}});aiout.textContent='Guardado. Clave oculta ✓'}
 async function tick(){let s=await(await fetch('/api/state')).json();
  status.textContent=s.status;msg.textContent=s.message;candles.textContent=s.candles;

@@ -87,7 +87,11 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         p, body = self.path, self._body()
         if p == "/api/config": save_config(body); return self._json(public_config())
-        if p == "/api/iq/connect": return self._json(iqoption.connect(body.get("email"), body.get("password"), body.get("mode", "DEMO")))
+        if p == "/api/iq/connect":
+            # Guardar credenciales (0600, nunca en logs) para no reescribirlas
+            if body.get("email") or body.get("password"):
+                save_config({"iq": {"email": (body.get("email") or "").strip(), "password": body.get("password") or "", "mode": body.get("mode", "DEMO")}})
+            return self._json(iqoption.connect(body.get("email"), body.get("password"), body.get("mode", "DEMO")))
         if p == "/api/iq/test": return self._json(iqoption.test_connection())
         if p == "/api/ai/test": return self._json(ai_client.test_connection())
         if p == "/api/ai/ask": return self._json(ai_client.ask(str(body.get("prompt", ""))))
