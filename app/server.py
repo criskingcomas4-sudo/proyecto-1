@@ -108,6 +108,17 @@ class H(BaseHTTPRequestHandler):
             with _lock: out = dict(_state)
             out["iq"] = iqoption.status(); out["config"] = public_config(); out["stats"] = history.stats()
             out["history"] = history.list_signals(50); return self._json(out)
+        if self.path.startswith("/api/candles"):
+            from urllib.parse import urlparse, parse_qs
+            q = parse_qs(urlparse(self.path).query)
+            asset = (q.get("asset") or ["EURUSDOTC"])[0].upper()
+            tf = int((q.get("tf") or ["60"])[0])
+            raw, err = iqoption.get_candles(asset, tf, 120, timeout=get_config()["scanner"].get("candle_timeout", 4))
+            if err or not raw: return self._json({"asset": asset, "tf": tf, "candles": [], "error": err or "Sin datos"})
+            st = iqoption.get_server_ts()
+            ok, motivo, candles = validate(raw, tf, st, 200)
+            return self._json({"asset": asset, "tf": tf, "server_ts": st, "ok": ok, "motivo": motivo,
+                               "candles": [c.to_dict() for c in candles]})
         if self.path == "/api/iq/assets": return self._json({"assets": iqoption.get_otc_assets()})
         if self.path == "/api/iq/otc": 
             try: return self._json({"otc": iqoption.get_otc_assets()})

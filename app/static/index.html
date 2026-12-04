@@ -20,6 +20,14 @@ table{width:100%;border-collapse:collapse}td,th{padding:5px;border-bottom:1px so
 <div>Pares OTC: <b id="otccount">0</b> · Escaneados: <b id="scanned">0</b> · Filtro de ruido: <span id="noise">—</span> · Algoritmo neural: APEX Rejection AI · Red: <span id="net">—</span></div>
 <div class="log" id="log"></div></div>
 
+<div class="panel"><h2>GRÁFICO EN VIVO</h2>
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+<select id="chartasset" style="width:auto"></select>
+<select id="charttf" style="width:auto"><option value="60">M1</option><option value="300">M5</option></select>
+<span class="small" id="chartinfo">—</span></div>
+<canvas id="chart" width="1200" height="320" style="width:100%;height:320px;background:#040a16;border:1px solid #16283f;border-radius:8px"></canvas>
+<div class="small">Verde = alcista · Rojo = bajista · Línea azul = EMA9 · Morada = EMA21</div></div>
+
 <div class="panel"><h2>MULTI-SCANNER OTC — TODOS LOS PARES</h2>
 <table><thead><tr><th>Par OTC</th><th>TF</th><th>Estado</th><th>Dirección</th><th>Confianza</th><th>Velas</th><th>Detalle</th></tr></thead><tbody id="otctable"><tr><td colspan="7">Conecta IQ Option para cargar pares OTC…</td></tr></tbody></table></div>
 
@@ -52,6 +60,7 @@ async function saveAI(){let r=await post('/api/config',{ai:{api_url:url.value,ap
 async function tick(){let s=await(await fetch('/api/state')).json();
  status.textContent=s.status;msg.textContent=s.message;
  otccount.textContent=(s.otc_assets||[]).length;scanned.textContent=s.scanned||0;
+ if((s.otc_assets||[]).length&&!chartasset.options.length){chartasset.innerHTML=s.otc_assets.map(a=>`<option>${a}</option>`).join('')}
  dot.className='dot'+(s.iq.connected?' ok':'');conn.textContent=s.iq.connected?('CONECTADO '+s.iq.mode):'SIN CONEXIÓN';
  net.textContent=s.iq.connected?'IQ Option OTC':'—';noise.textContent=(s.otc_assets||[]).length?'OK':'—';
  sig.textContent=s.signal?(s.signal.direction+' '+s.signal.confidence+'%'):'SIN SEÑAL';
@@ -65,5 +74,22 @@ async function tick(){let s=await(await fetch('/api/state')).json();
  stats.innerHTML=`Total ${s.stats.total} · CALL ${s.stats.call} · PUT ${s.stats.put} · Aciertos ${s.stats.wins} · Fallos ${s.stats.losses} · Win-rate ${s.stats.win_rate}%`;
  hist.innerHTML=(s.history||[]).map(h=>`<tr><td>${new Date(h.ts*1000).toLocaleTimeString()}</td><td>${h.asset}</td><td>${h.direction}</td><td>${h.confidence}</td><td>${h.result}</td></tr>`).join('');
  if(s.server_ts){next.textContent=new Date(s.server_ts*1000).toLocaleTimeString()}}
-setInterval(tick,1500);tick();
+function ema(v,p){let k=2/(p+1),e=v.slice(0,p).reduce((a,b)=>a+b)/p,o=[e];for(let i=p;i<v.length;i++){e=v[i]*k+e*(1-k);o.push(e)}return o}
+async function drawChart(){let a=chartasset.value||'EURUSDOTC',tf=charttf.value;
+ try{let d=await(await fetch(`/api/candles?asset=${a}&tf=${tf}`)).json();
+ chartinfo.textContent=d.error?('Error: '+d.error):(`${d.asset} M${d.tf/60} · ${d.candles.length} velas cerradas · ${d.motivo||''}`);
+ let cs=(d.candles||[]).slice(-60);if(!cs.length){return}
+ let c=chart.getContext('2d');c.clearRect(0,0,chart.width,chart.height);
+ let hi=Math.max(...cs.map(x=>x.high)),lo=Math.min(...cs.map(x=>x.low)),rg=(hi-lo)||1e-9;
+ let X=i=>20+i*(chart.width-40)/cs.length, Y=v=>10+(hi-v)/rg*(chart.height-30);
+ c.strokeStyle='#12233a';for(let i=0;i<5;i++){c.beginPath();c.moveTo(0,10+i*(chart.height-30)/4);c.lineTo(chart.width,10+i*(chart.height-30)/4);c.stroke()}
+ cs.forEach((x,i)=>{let up=x.close>=x.open;c.strokeStyle=up?'#22e58a':'#ff4d5e';c.fillStyle=c.strokeStyle;
+  c.beginPath();c.moveTo(X(i),Y(x.high));c.lineTo(X(i),Y(x.low));c.stroke();
+  let w=Math.max(2,(chart.width-40)/cs.length*0.6);c.fillRect(X(i)-w/2,Math.min(Y(x.open),Y(x.close)),w,Math.max(1,Math.abs(Y(x.open)-Y(x.close)))});
+ let closes=cs.map(x=>x.close);
+ [['#4da3ff',ema(closes,9)],['#b78cff',ema(closes,21)]].forEach(([col,vals])=>{c.strokeStyle=col;c.beginPath();vals.forEach((v,i)=>{let j=i+cs.length-vals.length;if(j<0)return;i?c.lineTo(X(j),Y(v)):c.moveTo(X(j),Y(v))});c.stroke()});
+ }catch(e){chartinfo.textContent='Error gráfico: '+e}}
+chartasset.onchange=drawChart;charttf.onchange=drawChart;
+setInterval(()=>{if(document.hidden)return;},60000);
+setInterval(tick,1500);tick();drawChart();setInterval(drawChart,10000);
 </script></body></html>
