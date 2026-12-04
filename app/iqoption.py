@@ -46,7 +46,8 @@ def get_server_ts():
     if _api is None: return None
     try:
         v=_api.get_server_timestamp()
-        return int(v) if v else None
+        v=int(v) if v else None
+        return v//1000 if v and v>10**12 else v
     except Exception: return None
 def _active_id(asset):
     """ID numerico del activo: 1) constants.ACTIVES ('EURUSD-OTC'), 2) get_active_id, 3) opcode invertido."""
@@ -66,7 +67,11 @@ def _active_id(asset):
             if isinstance(ops,dict): return {v:k for k,v in ops.items()}.get(asset)
         except Exception: pass
     return None
+def _api_name(asset):
+    a=str(asset).upper()
+    return a[:-3]+"-OTC" if a.endswith("OTC") and "-OTC" not in a else a
 def get_candles(asset,timeframe,count=200,timeout=15):
+    asset=_api_name(asset)
     if _api is None: return None,"No conectado a IQ Option"
     end=get_server_ts()
     # Via stable_api.get_candles(asset,size,count,endtime) si existe

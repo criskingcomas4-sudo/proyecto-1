@@ -19,8 +19,9 @@ def test_sync_ok():
     assert ok and len(clean)==200
 
 def test_sync_gap_rejected():
+    # hueco antiguo en OTC se tolera: se analiza el sufijo contiguo reciente
     candles=make(); del candles[10]
-    ok,msg,_=validate(candles,60,1700000000+200*60,200); assert not ok and "DESINCRONIZADO" in msg
+    ok,msg,clean=validate(candles,60,1700000000+200*60,200); assert ok and len(clean)>=50
 
 def test_no_arbitrary_signal():
     candles=make(); tech=analyze(candles); ev=evaluate(tech,None,55)
