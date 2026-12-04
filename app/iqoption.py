@@ -3,7 +3,7 @@ Formato velas 7.x: api.candles.candles_data = [[ts,open,close,high,low],...] tra
 Sin libreria/credenciales: desincronizado, sin fabricar datos. Nunca opera en REAL."""
 import importlib, threading, time
 from .config import get_config, redact
-_lock=threading.Lock(); _api=None
+_lock=threading.Lock(); _api=None; _candle_cache={}
 _status={"connected":False,"mode":"DEMO","balance":None,"error":"No conectado","lib":None}
 def status(): return dict(_status)
 def _load():
@@ -71,14 +71,20 @@ def _api_name(asset):
     a=str(asset).upper()
     return a[:-3]+"-OTC" if a.endswith("OTC") and "-OTC" not in a else a
 def get_candles(asset,timeframe,count=200,timeout=15):
-    asset=_api_name(asset)
+    asset=_api_name(asset); key=(asset,int(timeframe))
+    with _lock:
+        c=_candle_cache.get(key)
+    if c and (time.time()-c[0])<10: return [dict(x) for x in c[1]],None
     if _api is None: return None,"No conectado a IQ Option"
     end=get_server_ts()
     # Via stable_api.get_candles(asset,size,count,endtime) si existe
     if hasattr(_api,"get_candles"):
         try:
             d=_api.get_candles(asset,int(timeframe),int(count),int(end))
-            if d: return _norm(d),None
+            if d:
+                n=_norm(d)
+                with _lock: _candle_cache[key]=(time.time(),n)
+                return n,None
         except Exception as e: last=e
     else: last=None
     # Via baja: getcandles(active_id,size,count,end) + espera candles_data (asincrono ws)
@@ -92,7 +98,10 @@ def get_candles(asset,timeframe,count=200,timeout=15):
         while time.time()-t0<timeout:
             try: data=_api.api.candles.candles_data
             except Exception: data=None
-            if data: return _norm(data),None
+            if data:
+                n=_norm(data)
+                with _lock: _candle_cache[key]=(time.time(),n)
+                return n,None
             time.sleep(0.2)
         return None,f"Timeout {timeout}s esperando velas {asset} por websocket (active_id={aid})"
     except Exception as e: return None,redact(e)
@@ -124,6 +133,13 @@ def get_assets():
             if isinstance(a,list): return [str(x) for x in a]
         except Exception: pass
     return []
+FOREX=["EURUSD","GBPUSD","USDJPY","EURGBP","EURJPY","GBPJPY","AUDUSD","USDCAD","AUDCAD","NZDUSD","USDCHF","EURCAD","EURAUD","AUDJPY","CADJPY","CHFJPY"]
+def get_forex():
+    try:
+        from iqoptionapi.constants import ACTIVES
+        fx=[_norm_name(k) for k in ACTIVES.keys() if "OTC" not in str(k).upper() and _norm_name(k) in FOREX]
+        return sorted(set(fx)) or list(FOREX)
+    except Exception: return list(FOREX)
 def _otc_from_constants():
     """iqoptionapi 7.1.1: iqoptionapi.constants.ACTIVES = {nombre: id} con 'EURUSD-OTC' etc."""
     try:

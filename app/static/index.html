@@ -78,9 +78,9 @@ function ema(v,p){let k=2/(p+1),e=v.slice(0,p).reduce((a,b)=>a+b)/p,o=[e];for(le
 async function drawChart(){let a=chartasset.value||'EURUSDOTC',tf=charttf.value;
  try{let d=await(await fetch(`/api/candles?asset=${a}&tf=${tf}`)).json();
  chartinfo.textContent=d.error?('Error: '+d.error):(`${d.asset} M${d.tf/60} · ${d.candles.length} velas cerradas · ${d.motivo||''}`);
- let cs=(d.candles||[]).slice(-60);if(!cs.length){return}
+ let cs=(d.candles||[]).slice(-60);if(!cs.length){return} let sig=cs.length+'|'+cs[cs.length-1].ts+'|'+cs[cs.length-1].close;if(sig===drawChart._last)return;drawChart._last=sig;
  let c=chart.getContext('2d');c.clearRect(0,0,chart.width,chart.height);
- let hi=Math.max(...cs.map(x=>x.high)),lo=Math.min(...cs.map(x=>x.low)),rg=(hi-lo)||1e-9;
+ let hi=Math.max(...cs.map(x=>x.high)),lo=Math.min(...cs.map(x=>x.low)),pad=(hi-lo)*0.15||1e-6;hi+=pad;lo-=pad;let rg=(hi-lo)||1e-9;
  let X=i=>20+i*(chart.width-40)/cs.length, Y=v=>10+(hi-v)/rg*(chart.height-30);
  c.strokeStyle='#12233a';for(let i=0;i<5;i++){c.beginPath();c.moveTo(0,10+i*(chart.height-30)/4);c.lineTo(chart.width,10+i*(chart.height-30)/4);c.stroke()}
  cs.forEach((x,i)=>{let up=x.close>=x.open;c.strokeStyle=up?'#22e58a':'#ff4d5e';c.fillStyle=c.strokeStyle;

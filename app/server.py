@@ -64,7 +64,9 @@ def scan_once():
     cfg = get_config(); sc = cfg["scanner"]
     assets = sc.get("assets") or []
     if not assets:
-        try: assets = iqoption.get_otc_assets()
+        try:
+            assets = iqoption.get_otc_assets()
+            if sc.get("include_forex", True): assets = assets + iqoption.get_forex()
         except Exception: assets = []
     if not assets:
         with _lock: _state.update(status="SIN SEÑAL - MERCADO DESINCRONIZADO", message="Sin conexión o sin pares OTC")
