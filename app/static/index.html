@@ -85,7 +85,7 @@ async function drawChart(){let a=chartasset.value||'EURUSDOTC',tf=charttf.value;
  c.strokeStyle='#12233a';for(let i=0;i<5;i++){c.beginPath();c.moveTo(0,10+i*(chart.height-30)/4);c.lineTo(chart.width,10+i*(chart.height-30)/4);c.stroke()}
  cs.forEach((x,i)=>{let up=x.close>=x.open;c.strokeStyle=up?'#22e58a':'#ff4d5e';c.fillStyle=c.strokeStyle;
   c.beginPath();c.moveTo(X(i),Y(x.high));c.lineTo(X(i),Y(x.low));c.stroke();
-  let w=Math.max(2,(chart.width-40)/cs.length*0.6);c.fillRect(X(i)-w/2,Math.min(Y(x.open),Y(x.close)),w,Math.max(1,Math.abs(Y(x.open)-Y(x.close)))});
+  let w=Math.max(2,(chart.width-40)/cs.length*0.6);c.fillRect(X(i)-w/2,Math.min(Y(x.open),Y(x.close)),w,Math.max(1,Math.abs(Y(x.open)-Y(x.close))));});
  let closes=cs.map(x=>x.close);
  [['#4da3ff',ema(closes,9)],['#b78cff',ema(closes,21)]].forEach(([col,vals])=>{c.strokeStyle=col;c.beginPath();vals.forEach((v,i)=>{let j=i+cs.length-vals.length;if(j<0)return;i?c.lineTo(X(j),Y(v)):c.moveTo(X(j),Y(v))});c.stroke()});
  }catch(e){chartinfo.textContent='Error gráfico: '+e}}
