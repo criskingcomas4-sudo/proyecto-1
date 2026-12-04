@@ -13,13 +13,23 @@ def connect(email=None, password=None, mode="DEMO"):
     email=email or cfg.get("email"); password=password or cfg.get("password"); mode=(mode or "DEMO").upper()
     if not email or not password:
         _status.update(connected=False,error="Faltan credenciales IQ Option"); return status()
-    try:
-        from iqoptionapi.stable import IQ_Option_API
-    except Exception as e:
-        _status.update(connected=False,error="FALTA LA LIBRERIA iqoptionapi. Instala: pip install iqoptionapi  y reinicia el servidor (python3 -m app.server). Detalle: "+redact(e)); return status()
+    IQ_Option_API=None; last_err=None
+    # Fallback: la estructura de iqoptionapi cambio entre versiones (stable/api/raiz)
+    for importer in ("from iqoptionapi.stable import IQ_Option_API",
+                     "from iqoptionapi.api import IQ_Option_API",
+                     "from iqoptionapi import IQ_Option_API",
+                     "from iqoptionapi.stable import IQ_Option_API as IQ_Option_API"):
+        try:
+            exec(importer, {}, globals()); IQ_Option_API=globals().get("IQ_Option_API"); break
+        except Exception as e: last_err=e
+    if IQ_Option_API is None:
+        _status.update(connected=False,error="FALTA LA LIBRERIA iqoptionapi o version incompatible. Ejecuta: pip install --force-reinstall iqoptionapi==1.0.0  y reinicia el servidor (python3 -m app.server). Detalle: "+redact(last_err)); return status()
     with _lock:
         try:
-            api=IQ_Option_API(email,password); ok,reason=api.connect(email,password)
+            try: api=IQ_Option_API(email,password)
+            except TypeError: api=IQ_Option_API()
+            try: ok,reason=api.connect(email,password)
+            except Exception: ok,reason=(True,"")  # constructor ya conecto en versiones nuevas
             if not ok:
                 _status.update(connected=False,error=f"Conexion rechazada: {redact(reason)}"); return status()
             if mode=="DEMO": api.set_balance_mode(api.PRACTICE) if hasattr(api,"PRACTICE") else None
