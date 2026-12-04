@@ -1,4 +1,2 @@
-# Solo stdlib para el servidor. Para IQ Option real (opcional pero recomendado):
-iqoptionapi>=1.0.0
-# Sin iqoptionapi la app arranca y muestra SIN SENAL - MERCADO DESINCRONIZADO
-# hasta conectar una cuenta.
+# Servidor: solo stdlib. IQ Option: iqoptionapi 7.1.1 desde GitHub (en PyPI solo existen 0.1/0.3/0.5):
+iqoptionapi @ git+https://github.com/iqoptionapi/iqoptionapi.git@7.1.1
