@@ -8,7 +8,8 @@ _lock = threading.Lock()
 DEFAULTS = {
     "iq": {"email": "", "password": "", "mode": "DEMO", "asset": "EURUSD", "timeframes": [60, 300]},
     "ai": {"api_url": "", "api_key": "", "model": "", "temperature": 0.2, "enabled": False},
-    "scanner": {"min_score": 55, "min_confidence": 50, "candles_needed": 200, "poll_seconds": 1},
+    "scanner": {"min_score": 55, "min_confidence": 50, "candles_needed": 200, "poll_seconds": 1,
+                "otc_only": True, "batch_size": 4, "candle_timeout": 4, "assets": []},
 }
 
 def _load():

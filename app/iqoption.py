@@ -91,6 +91,13 @@ def _norm(raw):
         elif isinstance(r,(list,tuple)) and len(r)>=5:  # 7.x: [ts,open,close,high,low]
             out.append({"from":int(r[0]),"open":float(r[1]),"close":float(r[2]),"high":float(r[3]),"low":float(r[4]),"volume":0.0})
     return out
+OTC_FALLBACK=["EURUSDOTC","GBPUSDOTC","EURGPBOTC","USDJPYOTC","AUDUSDOTC","USDCADOTC","AUDCADOTC","NZDUSDOTC","EURJPYOTC","GBPJPYOTC","AUDJPYOTC","CADJPYOTC","CHFJPYOTC","EURCADOTC","EURAUDOTC","GBPJPYOTC","USDCHFPOTC"]
+def filter_otc(names):
+    out=[]
+    for n in names or []:
+        s=str(n).upper().replace(" ","").replace("-","").replace("/","")
+        if "OTC" in s and s not in out: out.append(s)
+    return sorted(out)
 def get_assets():
     if _api is None: return []
     for c in [lambda:_api.get_all_open_time(),lambda:_api.get_all_ACTIVES_OPCODE()]:
@@ -100,4 +107,9 @@ def get_assets():
             if isinstance(a,list): return [str(x) for x in a]
         except Exception: pass
     return []
+def get_otc_assets():
+    """Todos los pares OTC disponibles segun la API; fallback a lista comun si la API no los expone."""
+    if _api is None: return []
+    otc=filter_otc(get_assets())
+    return otc if otc else list(OTC_FALLBACK)
 def test_connection(): return connect()

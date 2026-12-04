@@ -29,5 +29,8 @@ def test_no_arbitrary_signal():
     flat=[Candle(1700000000+i*60,1.1,1.1101,1.1099,1.11) for i in range(200)]
     ev2=evaluate(analyze(flat),None,55)
     assert ev2["direction"]=="ESPERAR"
+def test_otc_filter():
+    from app.iqoption import filter_otc
+    assert filter_otc(["EURUSD","EURUSD OTC","GBPUSD-OTC","EUR/USD OTC","USDJPY"]) == ["EURUSDOTC","GBPUSDOTC"]
 if __name__=="__main__":
-    test_sync_ok(); test_sync_gap_rejected(); test_no_arbitrary_signal(); print("OK 3/3")
+    test_sync_ok(); test_sync_gap_rejected(); test_no_arbitrary_signal(); test_otc_filter(); print("OK 4/4")

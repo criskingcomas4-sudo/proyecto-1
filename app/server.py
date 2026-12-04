@@ -11,58 +11,84 @@ from .models import Signal
 
 STATIC = Path(__file__).parent / "static"
 _state = {"status": "SIN SEÑAL - MERCADO DESINCRONIZADO", "message": "Esperando conexión IQ Option",
-          "candles": 0, "tech": None, "signal": None, "diagnostics": [], "server_ts": None, "last_analysis": None}
+          "candles": 0, "total_candles": 0, "scanned": 0, "tech": None, "signal": None, "signals": [],
+          "assets_state": {}, "otc_assets": [], "diagnostics": [], "server_ts": None, "last_analysis": None}
 _lock = threading.Lock()
 def _msg(m):
     with _lock:
         _state["message"] = m
         _state["diagnostics"] = (_state["diagnostics"] + [m])[-30:]
 
-def scan_once():
-    cfg = get_config()
+def _set_asset(asset, tf, state, direction, confidence, candles, msg):
+    with _lock:
+        _state["assets_state"][f"{asset}|{tf}"] = {"asset": asset, "tf": tf, "state": state,
+            "direction": direction, "confidence": confidence, "candles": candles, "msg": msg, "ts": time.time()}
+
+def scan_asset(asset, cfg):
+    """Escanea un par OTC en M1 y M5; devuelve lista de señales generadas."""
     iq, sc = cfg["iq"], cfg["scanner"]
-    asset, tf = iq.get("asset", "EURUSD"), (iq.get("timeframes") or [60, 300])[0]
-    _msg("Analizando estructura del mercado")
-    raw, err = iqoption.get_candles(asset, tf, sc.get("candles_needed", 200))
-    if err or not raw:
-        with _lock: _state.update(status="SIN SEÑAL - MERCADO DESINCRONIZADO", message=err or "Sin datos")
-        _msg("Sin oportunidad válida"); return
-    server_ts = iqoption.get_server_ts()
-    ok, motivo, candles = validate(raw, tf, server_ts, sc.get("candles_needed", 200))
-    with _lock: _state["candles"] = len(candles); _state["server_ts"] = server_ts
-    if not ok:
-        with _lock: _state.update(status=motivo, signal=None)
-        _msg(motivo); return
-    _msg("Detectando micro-rechazos"); _msg("Evaluando niveles de retroceso")
-    tech = analyze(candles)
-    _msg("Buscando barridos de liquidez"); _msg("Calculando fuerza de tendencia")
-    ai = None
-    if cfg["ai"].get("enabled"):
-        _msg("Consultando inteligencia artificial")
-        prompt = json.dumps({"asset": asset, "timeframe": tf, "tech": {k: v for k, v in tech.items() if k != "structure"},
-                             "recent_candles": [c.to_dict() for c in candles[-20:]]})
-        ai = ai_client.ask(prompt)
-    _msg("Confirmando oportunidad")
-    ev = evaluate(tech, ai, sc.get("min_score", 55))
-    sig = None
-    if ev["direction"] != "ESPERAR" and ev["confidence"] >= sc.get("min_confidence", 50):
-        last = candles[-1]
-        sig = Signal(ts=last.ts, asset=asset, timeframe=tf, direction=ev["direction"],
-                     confidence=ev["confidence"], entry_price=last.close, expiry_ts=last.ts + tf,
-                     reasons=ev["reasons"], contradictions=ev["contradictions"],
-                     ai_decision=(ai or {}).get("decision", "ESPERAR"), ai_reason=(ai or {}).get("reason", ""), score=ev["score"])
-        history.add(sig)
-        _msg(f"Señal {sig.direction} generada")
-    else:
-        _msg("Sin oportunidad válida")
-    history.resolve_pending(asset, tf, candles[-1].close, server_ts or 0)
-    with _lock: _state.update(status="SINCRONIZADO" if sig is None else f"SEÑAL {sig.direction}",
-                               tech={k: (v if not isinstance(v, dict) else v) for k, v in tech.items()},
-                               signal=sig.to_dict() if sig else None, last_analysis=time.time())
+    sigs = []
+    tfs = iq.get("timeframes") or [60, 300]
+    for tf in tfs:
+        _msg(f"Escaneando {asset} M{tf//60}")
+        raw, err = iqoption.get_candles(asset, tf, sc.get("candles_needed", 200), timeout=sc.get("candle_timeout", 4))
+        if err or not raw:
+            _set_asset(asset, tf, "ERROR", None, None, 0, str(err or "Sin datos")[:120]); continue
+        server_ts = iqoption.get_server_ts()
+        ok, motivo, candles = validate(raw, tf, server_ts, sc.get("candles_needed", 200))
+        if not ok:
+            _set_asset(asset, tf, "DESINCRONIZADO", None, None, len(candles), motivo); continue
+        tech = analyze(candles)
+        ai = None
+        if cfg["ai"].get("enabled"):
+            prompt = json.dumps({"asset": asset, "timeframe": tf, "tech": {k: v for k, v in tech.items() if k != "structure"},
+                                 "recent_candles": [c.to_dict() for c in candles[-20:]]})
+            ai = ai_client.ask(prompt)
+        ev = evaluate(tech, ai, sc.get("min_score", 55))
+        history.resolve_pending(asset, tf, candles[-1].close, server_ts or 0)
+        if ev["direction"] != "ESPERAR" and ev["confidence"] >= sc.get("min_confidence", 50):
+            last = candles[-1]
+            sig = Signal(ts=last.ts, asset=asset, timeframe=tf, direction=ev["direction"],
+                         confidence=ev["confidence"], entry_price=last.close, expiry_ts=last.ts + tf,
+                         reasons=ev["reasons"], contradictions=ev["contradictions"],
+                         ai_decision=(ai or {}).get("decision", "ESPERAR"), ai_reason=(ai or {}).get("reason", ""), score=ev["score"])
+            history.add(sig); sigs.append(sig)
+            _set_asset(asset, tf, "SEÑAL", sig.direction, sig.confidence, len(candles), " · ".join(sig.reasons)[:120])
+            _msg(f"Señal {sig.direction} en {asset} M{tf//60}")
+        else:
+            _set_asset(asset, tf, "SIN SEÑAL", "ESPERAR", ev["confidence"], len(candles), f"Score {ev['score']}/100")
+    return sigs
+
+def scan_once():
+    """Recorre todos los pares OTC por lotes."""
+    cfg = get_config(); sc = cfg["scanner"]
+    assets = sc.get("assets") or []
+    if not assets:
+        try: assets = iqoption.get_otc_assets()
+        except Exception: assets = []
+    if not assets:
+        with _lock: _state.update(status="SIN SEÑAL - MERCADO DESINCRONIZADO", message="Sin conexión o sin pares OTC")
+        return
+    with _lock: _state["otc_assets"] = assets
+    if not iqoption.status().get("connected"):
+        with _lock: _state.update(status="SIN SEÑAL - MERCADO DESINCRONIZADO", message="Conecta IQ Option (DEMO) para escanear pares OTC")
+        return
+    all_sigs = []
+    for asset in assets:
+        all_sigs += scan_asset(asset, cfg)
+        with _lock:
+            _state["scanned"] = _state.get("scanned", 0) + 1
+            _state["signal"] = all_sigs[-1].to_dict() if all_sigs else None
+            _state["signals"] = [s.to_dict() for s in all_sigs[-20:]]
+            _state["server_ts"] = iqoption.get_server_ts()
+            _state["status"] = (f"{len(all_sigs)} SEÑAL(ES) OTC" if all_sigs else "SIN SEÑAL - ESCANEANDO OTC")
+            _state["last_analysis"] = time.time()
 
 def loop():
     while True:
-        try: scan_once()
+        try:
+            with _lock: _state["scanned"] = 0; _state["signals"] = []
+            scan_once()
         except Exception as e: _msg(redact(e))
         time.sleep(get_config()["scanner"].get("poll_seconds", 1))
 
@@ -82,7 +108,10 @@ class H(BaseHTTPRequestHandler):
             with _lock: out = dict(_state)
             out["iq"] = iqoption.status(); out["config"] = public_config(); out["stats"] = history.stats()
             out["history"] = history.list_signals(50); return self._json(out)
-        if self.path == "/api/iq/assets": return self._json({"assets": iqoption.get_assets()})
+        if self.path == "/api/iq/assets": return self._json({"assets": iqoption.get_otc_assets()})
+        if self.path == "/api/iq/otc": 
+            try: return self._json({"otc": iqoption.get_otc_assets()})
+            except Exception as e: return self._json({"otc": [], "error": redact(e)})
         return self._json({"error": "not found"}, 404)
     def do_POST(self):
         p, body = self.path, self._body()

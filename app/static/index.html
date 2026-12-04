@@ -15,16 +15,17 @@ table{width:100%;border-collapse:collapse}td,th{padding:5px;border-bottom:1px so
 <header><span class="ai" style="font-size:20px">◈</span><div><b>SCANNER NEURAL DE MERCADO IA</b><div class="small">APEX Rejection AI · v1.0.0 · DEMO</div></div>
 <span style="margin-left:auto"><span class="dot" id="dot"></span> <span id="conn">SIN CONEXIÓN</span></span></header>
 
-<div class="panel"><h2>SCANNER NEURAL DE MERCADO IA</h2>
+<div class="panel"><h2>SCANNER NEURAL DE MERCADO IA — MULTI OTC</h2>
 <div id="status">SIN SEÑAL - MERCADO DESINCRONIZADO</div><div class="small" id="msg">Iniciando…</div>
-<div>Velas analizadas: <b id="candles">0</b> · Filtro de ruido: <span id="noise">—</span> · Algoritmo neural: APEX Rejection AI · Red: <span id="net">—</span></div>
+<div>Pares OTC: <b id="otccount">0</b> · Escaneados: <b id="scanned">0</b> · Filtro de ruido: <span id="noise">—</span> · Algoritmo neural: APEX Rejection AI · Red: <span id="net">—</span></div>
 <div class="log" id="log"></div></div>
 
-<div class="grid"><div class="panel"><h2>SALA DE OPERACIONES</h2>
-<label>Activo <select id="asset"><option>EURUSD</option><option>GBPUSD</option><option>USDJPY</option></select></label>
-<label>Temporalidad <select id="tf"><option value="60">M1</option><option value="300">M5</option></select></label>
+<div class="panel"><h2>MULTI-SCANNER OTC — TODOS LOS PARES</h2>
+<table><thead><tr><th>Par OTC</th><th>TF</th><th>Estado</th><th>Dirección</th><th>Confianza</th><th>Velas</th><th>Detalle</th></tr></thead><tbody id="otctable"><tr><td colspan="7">Conecta IQ Option para cargar pares OTC…</td></tr></tbody></table></div>
+
+<div class="grid"><div class="panel"><h2>SALA DE OPERACIONES (ÚLTIMA SEÑAL)</h2>
 <div>Próxima entrada: <b id="next">—</b> · Temporizador: <b id="timer">—</b></div>
-<div>Hora de entrada: <b id="entryt">—</b> · Expiración: <b id="exp">—</b></div>
+<div>Activo: <b id="sigasset">—</b> · Hora de entrada: <b id="entryt">—</b> · Expiración: <b id="exp">—</b></div>
 <div class="signal" id="sig">SIN SEÑAL</div><div>Confianza: <b id="conf">—</b> <span class="small">(puntuación técnica, no probabilidad)</span></div>
 <div id="reasons" class="small"></div></div>
 
@@ -49,13 +50,17 @@ async function connectIQ(){btnConn.disabled=true;iqout.textContent='Conectando c
 async function testIQ(){iqout.textContent='Probando conexión…';try{iqMsg(await post('/api/iq/test',{}))}catch(e){iqout.textContent='✗ ERROR de red: '+e}}
 async function saveAI(){let r=await post('/api/config',{ai:{api_url:url.value,api_key:key.value,model:model.value,enabled:enabled.checked}});aiout.textContent='Guardado. Clave oculta ✓'}
 async function tick(){let s=await(await fetch('/api/state')).json();
- status.textContent=s.status;msg.textContent=s.message;candles.textContent=s.candles;
+ status.textContent=s.status;msg.textContent=s.message;
+ otccount.textContent=(s.otc_assets||[]).length;scanned.textContent=s.scanned||0;
  dot.className='dot'+(s.iq.connected?' ok':'');conn.textContent=s.iq.connected?('CONECTADO '+s.iq.mode):'SIN CONEXIÓN';
- net.textContent=s.iq.connected?'IQ Option':'—';noise.textContent=s.candles>=200?'OK':'—';
+ net.textContent=s.iq.connected?'IQ Option OTC':'—';noise.textContent=(s.otc_assets||[]).length?'OK':'—';
  sig.textContent=s.signal?(s.signal.direction+' '+s.signal.confidence+'%'):'SIN SEÑAL';
  sig.className='signal '+(s.signal?(s.signal.direction=='CALL'?'call':'put'):'');
+ sigasset.textContent=s.signal?(s.signal.asset+' M'+(s.signal.timeframe/60)):'—';
  conf.textContent=s.signal?s.signal.confidence+'%':'—';reasons.textContent=s.signal?(s.signal.reasons.join(' · ')+' | IA: '+s.signal.ai_decision+' '+s.signal.ai_reason):'';
  entryt.textContent=s.signal?new Date(s.signal.ts*1000).toLocaleTimeString():'—';exp.textContent=s.signal?new Date(s.signal.expiry_ts*1000).toLocaleTimeString():'—';
+ let rows=Object.values(s.assets_state||{}).sort((a,b)=>a.asset.localeCompare(b.asset)||a.tf-b.tf);
+ if(rows.length){otctable.innerHTML=rows.map(r=>{let cls=r.direction=='CALL'?'call':r.direction=='PUT'?'put':'';return `<tr><td><b>${r.asset}</b></td><td>M${r.tf/60}</td><td>${r.state}</td><td class="${cls}"><b>${r.direction||'—'}</b></td><td>${r.confidence??'—'}</td><td>${r.candles}</td><td class="small">${(r.msg||'').slice(0,60)}</td></tr>`}).join('')}
  log.innerHTML=(s.diagnostics||[]).slice(-12).map(x=>'<div>'+x+'</div>').join('');
  stats.innerHTML=`Total ${s.stats.total} · CALL ${s.stats.call} · PUT ${s.stats.put} · Aciertos ${s.stats.wins} · Fallos ${s.stats.losses} · Win-rate ${s.stats.win_rate}%`;
  hist.innerHTML=(s.history||[]).map(h=>`<tr><td>${new Date(h.ts*1000).toLocaleTimeString()}</td><td>${h.asset}</td><td>${h.direction}</td><td>${h.confidence}</td><td>${h.result}</td></tr>`).join('');
