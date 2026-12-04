@@ -1,0 +1,61 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCANNER NEURAL DE MERCADO IA</title><style>
+*{box-sizing:border-box}body{margin:0;background:#04070f;color:#dbe7ff;font-family:Inter,system-ui,sans-serif;font-size:13px}
+header{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid #123;background:#070d1d}
+.dot{width:9px;height:9px;border-radius:50%;background:#ff4d5e;display:inline-block}.dot.ok{background:#22e58a}
+.panel{background:#0a1428;border:1px solid #16283f;border-radius:12px;padding:12px;margin:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px} h2{font-size:12px;letter-spacing:.12em;color:#8fb3e8;margin:0 0 8px}
+.call{color:#22e58a}.put{color:#ff4d5e}.ai{color:#b78cff} .small{color:#7f96b8;font-size:11px}
+button{background:#12325e;color:#dbe7ff;border:1px solid #24507f;border-radius:8px;padding:7px 12px;cursor:pointer}
+input,select{background:#06101f;color:#dbe7ff;border:1px solid #1c3a5f;border-radius:8px;padding:7px;width:100%}
+table{width:100%;border-collapse:collapse}td,th{padding:5px;border-bottom:1px solid #12233a;text-align:left}
+.log{max-height:150px;overflow:auto;font-family:monospace;font-size:11px}
+.signal{font-size:22px;font-weight:800}
+</style></head><body>
+<header><span class="ai" style="font-size:20px">◈</span><div><b>SCANNER NEURAL DE MERCADO IA</b><div class="small">APEX Rejection AI · v1.0.0 · DEMO</div></div>
+<span style="margin-left:auto"><span class="dot" id="dot"></span> <span id="conn">SIN CONEXIÓN</span></span></header>
+
+<div class="panel"><h2>SCANNER NEURAL DE MERCADO IA</h2>
+<div id="status">SIN SEÑAL - MERCADO DESINCRONIZADO</div><div class="small" id="msg">Iniciando…</div>
+<div>Velas analizadas: <b id="candles">0</b> · Filtro de ruido: <span id="noise">—</span> · Algoritmo neural: APEX Rejection AI · Red: <span id="net">—</span></div>
+<div class="log" id="log"></div></div>
+
+<div class="grid"><div class="panel"><h2>SALA DE OPERACIONES</h2>
+<label>Activo <select id="asset"><option>EURUSD</option><option>GBPUSD</option><option>USDJPY</option></select></label>
+<label>Temporalidad <select id="tf"><option value="60">M1</option><option value="300">M5</option></select></label>
+<div>Próxima entrada: <b id="next">—</b> · Temporizador: <b id="timer">—</b></div>
+<div>Hora de entrada: <b id="entryt">—</b> · Expiración: <b id="exp">—</b></div>
+<div class="signal" id="sig">SIN SEÑAL</div><div>Confianza: <b id="conf">—</b> <span class="small">(puntuación técnica, no probabilidad)</span></div>
+<div id="reasons" class="small"></div></div>
+
+<div class="panel"><h2>ESTADÍSTICAS / HISTORIAL</h2><div id="stats" class="small"></div>
+<table><thead><tr><th>Hora</th><th>Activo</th><th>Dir</th><th>Conf</th><th>Resultado</th></tr></thead><tbody id="hist"></tbody></table></div></div>
+
+<div class="grid"><div class="panel"><h2>CONFIGURACIÓN IQ OPTION (DEMO)</h2>
+<input id="email" placeholder="Email IQ Option"><input id="pass" type="password" placeholder="Password (oculto)">
+<select id="mode"><option>DEMO</option><option>REAL</option></select>
+<button onclick="post('/api/iq/connect',{email:email.value,password:pass.value,mode:mode.value})">CONECTAR IQ OPTION</button>
+<button onclick="post('/api/iq/test',{})">PROBAR CONEXIÓN</button><div id="iqout" class="small"></div></div>
+
+<div class="panel"><h2>CONFIGURACIÓN DE INTELIGENCIA ARTIFICIAL</h2>
+<input id="url" placeholder="API URL (Deploy)"><input id="key" type="password" placeholder="API KEY (oculta)">
+<input id="model" placeholder="MODEL (GLM)"><label><input type="checkbox" id="enabled" style="width:auto"> IA habilitada</label>
+<button onclick="saveAI()">GUARDAR CONFIGURACIÓN</button><button onclick="post('/api/ai/test',{}).then(r=>aiout.textContent=JSON.stringify(r))">PROBAR CONEXIÓN</button>
+<div id="aiout" class="small"></div></div></div>
+<script>
+async function post(p,b){let r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()}
+async function saveAI(){let r=await post('/api/config',{ai:{api_url:url.value,api_key:key.value,model:model.value,enabled:enabled.checked}});aiout.textContent='Guardado. Clave oculta ✓'}
+async function tick(){let s=await(await fetch('/api/state')).json();
+ status.textContent=s.status;msg.textContent=s.message;candles.textContent=s.candles;
+ dot.className='dot'+(s.iq.connected?' ok':'');conn.textContent=s.iq.connected?('CONECTADO '+s.iq.mode):'SIN CONEXIÓN';
+ net.textContent=s.iq.connected?'IQ Option':'—';noise.textContent=s.candles>=200?'OK':'—';
+ sig.textContent=s.signal?(s.signal.direction+' '+s.signal.confidence+'%'):'SIN SEÑAL';
+ sig.className='signal '+(s.signal?(s.signal.direction=='CALL'?'call':'put'):'');
+ conf.textContent=s.signal?s.signal.confidence+'%':'—';reasons.textContent=s.signal?(s.signal.reasons.join(' · ')+' | IA: '+s.signal.ai_decision+' '+s.signal.ai_reason):'';
+ entryt.textContent=s.signal?new Date(s.signal.ts*1000).toLocaleTimeString():'—';exp.textContent=s.signal?new Date(s.signal.expiry_ts*1000).toLocaleTimeString():'—';
+ log.innerHTML=(s.diagnostics||[]).slice(-12).map(x=>'<div>'+x+'</div>').join('');
+ stats.innerHTML=`Total ${s.stats.total} · CALL ${s.stats.call} · PUT ${s.stats.put} · Aciertos ${s.stats.wins} · Fallos ${s.stats.losses} · Win-rate ${s.stats.win_rate}%`;
+ hist.innerHTML=(s.history||[]).map(h=>`<tr><td>${new Date(h.ts*1000).toLocaleTimeString()}</td><td>${h.asset}</td><td>${h.direction}</td><td>${h.confidence}</td><td>${h.result}</td></tr>`).join('');
+ if(s.server_ts){next.textContent=new Date(s.server_ts*1000).toLocaleTimeString()}}
+setInterval(tick,1500);tick();
+</script></body></html>
