@@ -49,13 +49,23 @@ def get_server_ts():
         return int(v) if v else None
     except Exception: return None
 def _active_id(asset):
-    # get_active_id: EURUSD->? estable en iqoptionapi; fallback get_all_ACTIVES_OPCODE invertido
+    """ID numerico del activo: 1) constants.ACTIVES ('EURUSD-OTC'), 2) get_active_id, 3) opcode invertido."""
+    a=_norm_name(asset)
+    try:
+        from iqoptionapi.constants import ACTIVES
+        for k,v in ACTIVES.items():
+            if _norm_name(k)==a: return int(v)
+        # buscar variante con guion (EURUSD-OTC)
+        for k,v in ACTIVES.items():
+            if "-OTC" in str(k).upper() and _norm_name(k)==a: return int(v)
+    except Exception: pass
     try: return _api.get_active_id(asset)
     except Exception:
         try:
             ops=_api.get_all_ACTIVES_OPCODE()
-            return {v:k for k,v in ops.items()}.get(asset) if isinstance(ops,dict) else None
-        except Exception: return None
+            if isinstance(ops,dict): return {v:k for k,v in ops.items()}.get(asset)
+        except Exception: pass
+    return None
 def get_candles(asset,timeframe,count=200,timeout=15):
     if _api is None: return None,"No conectado a IQ Option"
     end=get_server_ts()
@@ -91,11 +101,13 @@ def _norm(raw):
         elif isinstance(r,(list,tuple)) and len(r)>=5:  # 7.x: [ts,open,close,high,low]
             out.append({"from":int(r[0]),"open":float(r[1]),"close":float(r[2]),"high":float(r[3]),"low":float(r[4]),"volume":0.0})
     return out
-OTC_FALLBACK=["EURUSDOTC","GBPUSDOTC","EURGPBOTC","USDJPYOTC","AUDUSDOTC","USDCADOTC","AUDCADOTC","NZDUSDOTC","EURJPYOTC","GBPJPYOTC","AUDJPYOTC","CADJPYOTC","CHFJPYOTC","EURCADOTC","EURAUDOTC","GBPJPYOTC","USDCHFPOTC"]
+OTC_FALLBACK=["EURUSDOTC","GBPUSDOTC","EURGPBOTC","USDJPYOTC","AUDUSDOTC","USDCADOTC","AUDCADOTC","NZDUSDOTC","EURJPYOTC","GBPJPYOTC","AUDJPYOTC","CADJPYOTC","CHFJPYOTC","EURCADOTC","EURAUDOTC","USDCHFPOTC","USDZAROTC"]
+def _norm_name(n):
+    return str(n).upper().replace(" ","").replace("-","").replace("/","")
 def filter_otc(names):
     out=[]
     for n in names or []:
-        s=str(n).upper().replace(" ","").replace("-","").replace("/","")
+        s=_norm_name(n)
         if "OTC" in s and s not in out: out.append(s)
     return sorted(out)
 def get_assets():
@@ -107,9 +119,15 @@ def get_assets():
             if isinstance(a,list): return [str(x) for x in a]
         except Exception: pass
     return []
+def _otc_from_constants():
+    """iqoptionapi 7.1.1: iqoptionapi.constants.ACTIVES = {nombre: id} con 'EURUSD-OTC' etc."""
+    try:
+        from iqoptionapi.constants import ACTIVES
+        return filter_otc(list(ACTIVES.keys()))
+    except Exception: return []
 def get_otc_assets():
-    """Todos los pares OTC disponibles segun la API; fallback a lista comun si la API no los expone."""
+    """Todos los pares OTC: 1) constants.ACTIVES de la libreria, 2) API en vivo, 3) fallback."""
     if _api is None: return []
-    otc=filter_otc(get_assets())
+    otc=_otc_from_constants() or filter_otc(get_assets())
     return otc if otc else list(OTC_FALLBACK)
 def test_connection(): return connect()

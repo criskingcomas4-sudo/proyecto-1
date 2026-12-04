@@ -32,5 +32,7 @@ def test_no_arbitrary_signal():
 def test_otc_filter():
     from app.iqoption import filter_otc
     assert filter_otc(["EURUSD","EURUSD OTC","GBPUSD-OTC","EUR/USD OTC","USDJPY"]) == ["EURUSDOTC","GBPUSDOTC"]
+    # Formato real de iqoptionapi 7.1.1 constants.ACTIVES
+    assert filter_otc(["EURUSD-OTC","EURGBP-OTC","USDCHF-OTC","EURJPY-OTC","NZDUSD-OTC","GBPUSD-OTC","GBPJPY-OTC","USDJPY-OTC","AUDCAD-OTC","USDZAR-OTC","EURUSD"]) == sorted(["AUDCADOTC","EURGBPOTC","EURJPYOTC","EURUSDOTC","GBPJPYOTC","GBPUSDOTC","NZDUSDOTC","USDCHFOTC","USDJPYOTC","USDZAROTC"])
 if __name__=="__main__":
     test_sync_ok(); test_sync_gap_rejected(); test_no_arbitrary_signal(); test_otc_filter(); print("OK 4/4")
