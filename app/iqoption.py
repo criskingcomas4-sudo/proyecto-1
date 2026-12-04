@@ -13,17 +13,20 @@ def connect(email=None, password=None, mode="DEMO"):
     email=email or cfg.get("email"); password=password or cfg.get("password"); mode=(mode or "DEMO").upper()
     if not email or not password:
         _status.update(connected=False,error="Faltan credenciales IQ Option"); return status()
-    IQ_Option_API=None; last_err=None
-    # Fallback: la estructura de iqoptionapi cambio entre versiones (stable/api/raiz)
-    for importer in ("from iqoptionapi.stable import IQ_Option_API",
-                     "from iqoptionapi.api import IQ_Option_API",
-                     "from iqoptionapi import IQ_Option_API",
-                     "from iqoptionapi.stable import IQ_Option_API as IQ_Option_API"):
+    import importlib, pkgutil
+    IQ_Option_API=None; errors=[]
+    # Intenta todas las rutas conocidas entre versiones de iqoptionapi
+    for mod_name in ("iqoptionapi.stable","iqoptionapi.api","iqoptionapi","iqoptionapi.iqoptionapi"):
         try:
-            exec(importer, {}, globals()); IQ_Option_API=globals().get("IQ_Option_API"); break
-        except Exception as e: last_err=e
+            mod=importlib.import_module(mod_name)
+            for attr in ("IQ_Option_API","IQ_Option","API"):
+                if hasattr(mod,attr): IQ_Option_API=getattr(mod,attr); break
+            if IQ_Option_API: break
+            errors.append(f"{mod_name}: sin clase IQ_Option_API (attrs={[a for a in dir(mod) if not a.startswith('_')][:8]})")
+        except Exception as e: errors.append(f"{mod_name}: {e}")
     if IQ_Option_API is None:
-        _status.update(connected=False,error="FALTA LA LIBRERIA iqoptionapi o version incompatible. Ejecuta: pip install --force-reinstall iqoptionapi==1.0.0  y reinicia el servidor (python3 -m app.server). Detalle: "+redact(last_err)); return status()
+        _status.update(connected=False,error="iqoptionapi no cargable. Ejecuta: pip uninstall -y iqoptionapi && pip install iqoptionapi==1.0.0 y reinicia el servidor. Detalle: "+" | ".join(errors))
+        return status()
     with _lock:
         try:
             try: api=IQ_Option_API(email,password)
