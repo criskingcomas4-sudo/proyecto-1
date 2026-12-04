@@ -60,7 +60,7 @@ async function saveAI(){let r=await post('/api/config',{ai:{api_url:url.value,ap
 async function tick(){let s=await(await fetch('/api/state')).json();
  status.textContent=s.status;msg.textContent=s.message;
  otccount.textContent=(s.otc_assets||[]).length;scanned.textContent=s.scanned||0;
- if((s.otc_assets||[]).length&&!chartasset.options.length){chartasset.innerHTML=s.otc_assets.map(a=>`<option>${a}</option>`).join('')}
+ if((s.otc_assets||[]).length&&!chartasset.dataset.loaded){chartasset.dataset.loaded='1';chartasset.innerHTML=s.otc_assets.map(a=>`<option>${a}</option>`).join('')}
  dot.className='dot'+(s.iq.connected?' ok':'');conn.textContent=s.iq.connected?('CONECTADO '+s.iq.mode):'SIN CONEXIÓN';
  net.textContent=s.iq.connected?'IQ Option OTC':'—';noise.textContent=(s.otc_assets||[]).length?'OK':'—';
  sig.textContent=s.signal?(s.signal.direction+' '+s.signal.confidence+'%'):'SIN SEÑAL';
@@ -77,8 +77,9 @@ async function tick(){let s=await(await fetch('/api/state')).json();
 function ema(v,p){let k=2/(p+1),e=v.slice(0,p).reduce((a,b)=>a+b)/p,o=[e];for(let i=p;i<v.length;i++){e=v[i]*k+e*(1-k);o.push(e)}return o}
 async function drawChart(){let a=chartasset.value||'EURUSDOTC',tf=charttf.value;
  try{let d=await(await fetch(`/api/candles?asset=${a}&tf=${tf}`)).json();
- chartinfo.textContent=d.error?('Error: '+d.error):(`${d.asset} M${d.tf/60} · ${d.candles.length} velas cerradas · ${d.motivo||''}`);
- let cs=(d.candles||[]).slice(-60);if(!cs.length){return} let sig=cs.length+'|'+cs[cs.length-1].ts+'|'+cs[cs.length-1].close;if(sig===drawChart._last)return;drawChart._last=sig;
+ if(d.error||!d.candles||d.candles.length<20){chartinfo.textContent=`${a} M${tf/60} · esperando velas completas… (${(d.candles||[]).length||0})`;return}
+ chartinfo.textContent=`${d.asset} M${d.tf/60} · ${d.candles.length} velas cerradas · ${d.motivo||''}`;
+ let cs=d.candles.slice(-60);let sig=cs.length+'|'+cs[cs.length-1].ts+'|'+cs[cs.length-1].close;if(sig===drawChart._last)return;drawChart._last=sig;
  let c=chart.getContext('2d');c.clearRect(0,0,chart.width,chart.height);
  let hi=Math.max(...cs.map(x=>x.high)),lo=Math.min(...cs.map(x=>x.low)),pad=(hi-lo)*0.15||1e-6;hi+=pad;lo-=pad;let rg=(hi-lo)||1e-9;
  let X=i=>20+i*(chart.width-40)/cs.length, Y=v=>10+(hi-v)/rg*(chart.height-30);
